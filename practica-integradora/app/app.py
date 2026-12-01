@@ -208,5 +208,3 @@ st.info(
     "por valores altos (como un registro cercano a $280,000 en Operaciones), por lo que la predicción "
     "es orientativa y conviene revisarla junto con la mediana y el contexto del puesto."
 )
-        
-
