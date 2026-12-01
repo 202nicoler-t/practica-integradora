@@ -48,6 +48,30 @@ def cargar_modelo():
     return joblib.load(MODEL_PATH)
 
 
+def extraer_estimador(artefacto) -> tuple[object | None, str]:
+    if artefacto is None:
+        return None, "Sin modelo serializado"
+
+    if hasattr(artefacto, "predict"):
+        return artefacto, "Modelo Ridge (alpha=10)"
+
+    if isinstance(artefacto, dict):
+        claves_estimador = ("pipeline", "model", "estimator", "modelo")
+        for clave in claves_estimador:
+            candidato = artefacto.get(clave)
+            if candidato is not None and hasattr(candidato, "predict"):
+                nombre = (
+                    artefacto.get("modelo_nombre")
+                    or artefacto.get("model_name")
+                    or "Modelo Ridge (alpha=10)"
+                )
+                return candidato, str(nombre)
+
+    raise TypeError(
+        "El archivo .joblib no contiene un estimador con método .predict() en una clave reconocida."
+    )
+
+
 st.title("Workforce Analytics — Aplicación de Analítica y Predicción Salarial")
 st.caption("Entregable 4 | Integración de datos limpios, hallazgos del EDA y modelo Ridge (alpha=10)")
 
@@ -102,7 +126,7 @@ with g1:
         points="all",
         title="Distribución de salario mensual por departamento",
     )
-    st.plotly_chart(fig_box, use_container_width=True)
+    st.plotly_chart(fig_box, width="stretch")
 
 with g2:
     fig_scatter = px.scatter(
@@ -113,31 +137,7 @@ with g2:
         hover_data=["ciudad", "satisfaccion_laboral"],
         title="Años de experiencia vs. salario mensual",
     )
-    st.plotly_chart(fig_scatter, use_container_width=True)
-
-def extraer_estimador(artefacto) -> tuple[object | None, str]:
-    if artefacto is None:
-        return None, "Sin modelo serializado"
-
-    if hasattr(artefacto, "predict"):
-        return artefacto, "Modelo Ridge (alpha=10)"
-
-    if isinstance(artefacto, dict):
-        claves_estimador = ("pipeline", "model", "estimator", "modelo")
-        for clave in claves_estimador:
-            candidato = artefacto.get(clave)
-            if candidato is not None and hasattr(candidato, "predict"):
-                nombre = (
-                    artefacto.get("modelo_nombre")
-                    or artefacto.get("model_name")
-                    or "Modelo Ridge (alpha=10)"
-                )
-                return candidato, str(nombre)
-
-    raise TypeError(
-        "El archivo .joblib no contiene un estimador con método .predict() en una clave reconocida."
-    )
-
+    st.plotly_chart(fig_scatter, width="stretch")
 
 # Predicción con el modelo del Entregable 3
 st.subheader("Estimación de salario mensual")
@@ -202,5 +202,11 @@ if submitted:
         st.warning(
             f"Modelo no disponible en `models/`. Modo degradado usando la mediana filtrada: **${respaldo:,.2f} MXN**"
         )
+
+st.info(
+    "Limitaciones de datos y modelo: el conjunto limpio cuenta con 27 registros y presenta asimetría "
+    "por valores altos (como un registro cercano a $280,000 en Operaciones), por lo que la predicción "
+    "es orientativa y conviene revisarla junto con la mediana y el contexto del puesto."
+)
         
 
