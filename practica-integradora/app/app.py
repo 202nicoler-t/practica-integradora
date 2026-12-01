@@ -115,21 +115,62 @@ with g2:
     )
     st.plotly_chart(fig_scatter, use_container_width=True)
 
+def extraer_estimador(artefacto) -> tuple[object | None, str]:
+    if artefacto is None:
+        return None, "Sin modelo serializado"
+
+    if hasattr(artefacto, "predict"):
+        return artefacto, "Modelo Ridge (alpha=10)"
+
+    if isinstance(artefacto, dict):
+        claves_estimador = ("pipeline", "model", "estimator", "modelo")
+        for clave in claves_estimador:
+            candidato = artefacto.get(clave)
+            if candidato is not None and hasattr(candidato, "predict"):
+                nombre = (
+                    artefacto.get("modelo_nombre")
+                    or artefacto.get("model_name")
+                    or "Modelo Ridge (alpha=10)"
+                )
+                return candidato, str(nombre)
+
+    raise TypeError(
+        "El archivo .joblib no contiene un estimador con método .predict() en una clave reconocida."
+    )
+
+
 # Predicción con el modelo del Entregable 3
 st.subheader("Estimación de salario mensual")
-artefacto = cargar_modelo()
+
+error_modelo = None
+estimador = None
+nombre_modelo = "Modelo Ridge (alpha=10)"
+
+try:
+    artefacto = cargar_modelo()
+    estimador, nombre_modelo = extraer_estimador(artefacto)
+except Exception as exc:
+    error_modelo = exc
 
 with st.form("form_prediccion"):
     f1, f2, f3 = st.columns(3)
     with f1:
-        p_depto = st.selectbox("Departamento", sorted(df["departamento"].dropna().astype(str).unique().tolist()))
-        p_ciudad = st.selectbox("Ciudad", sorted(df["ciudad"].dropna().astype(str).unique().tolist()))
+        p_depto = st.selectbox(
+            "Departamento", sorted(df["departamento"].dropna().astype(str).unique().tolist())
+        )
+        p_ciudad = st.selectbox(
+            "Ciudad", sorted(df["ciudad"].dropna().astype(str).unique().tolist())
+        )
     with f2:
         p_edad = st.number_input("Edad", min_value=18, max_value=70, value=30, step=1)
         p_exp = st.number_input("Años de experiencia", min_value=0, max_value=45, value=5, step=1)
     with f3:
-        p_ant = st.number_input("Antigüedad en la empresa (años)", min_value=0, max_value=40, value=2, step=1)
-        p_sat = st.slider("Satisfacción laboral", min_value=1.0, max_value=5.0, value=3.0, step=0.5)
+        p_ant = st.number_input(
+            "Antigüedad en la empresa (años)", min_value=0, max_value=40, value=2, step=1
+        )
+        p_sat = st.slider(
+            "Satisfacción laboral", min_value=1.0, max_value=5.0, value=3.0, step=0.5
+        )
 
     submitted = st.form_submit_button("Calcular estimación")
 
@@ -143,19 +184,23 @@ if submitted:
         "satisfaccion_laboral": p_sat,
     }])[FEATURES]
 
-    if artefacto is not None:
-        pipe = artefacto["pipeline"] if isinstance(artefacto, dict) and "pipeline" in artefacto else artefacto
-        nombre_mod = artefacto.get("modelo_nombre", "Modelo serializado") if isinstance(artefacto, dict) else "Modelo serializado"
-        pred = float(pipe.predict(entrada)[0])
-        st.success(f"Salario mensual estimado ({nombre_mod}): **${pred:,.2f} MXN**")
+    if error_modelo is not None:
+        st.error("No se pudo cargar o interpretar el modelo serializado:")
+        st.exception(error_modelo)
+
+    if estimador is not None:
+        try:
+            pred = float(estimador.predict(entrada)[0])
+            st.success(f"Salario mensual estimado ({nombre_modelo}): **${pred:,.2f} MXN**")
+        except Exception as exc:
+            st.error("Falló la predicción con el modelo; se muestra la mediana de respaldo:")
+            st.exception(exc)
+            respaldo = float(df_filtrado["salario_mensual"].median())
+            st.warning(f"Modo degradado (mediana filtrada): **${respaldo:,.2f} MXN**")
     else:
         respaldo = float(df_filtrado["salario_mensual"].median())
         st.warning(
-            f"Modelo no encontrado en `models/`. Modo degradado usando la mediana filtrada: **${respaldo:,.2f} MXN**"
+            f"Modelo no disponible en `models/`. Modo degradado usando la mediana filtrada: **${respaldo:,.2f} MXN**"
         )
+        
 
-st.info(
-    "Limitaciones de datos y modelo: el conjunto limpio cuenta con 27 registros y presenta asimetría "
-    "por valores altos (como un registro cercano a $280,000 en Operaciones), por lo que la predicción "
-    "es orientativa y conviene revisarla junto con la mediana y el contexto del puesto."
-)
