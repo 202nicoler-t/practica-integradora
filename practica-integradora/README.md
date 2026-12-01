@@ -40,3 +40,9 @@ practica-integradora/
 ├── sql/
 ├── README.md
 └── requirements.txt
+
+## 4. Instalación y ejecución
+
+1. Instala las dependencias desde la raíz del proyecto:
+   ```bash
+   python -m pip install -r requirements.txt
